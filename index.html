@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AMPS: Adaptive Multi-Primitive Splatting</title>
+  <link rel="icon" type="image/svg+xml" href="./static/images/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./static/images/favicon-32.png">
+  <link rel="apple-touch-icon" href="./static/images/apple-touch-icon.png">
+  <meta name="description" content="AMPS adaptively routes Gaussian, Beta, and Triangle primitives to the regions where each is most cost-effective, inside one unified differentiable rasterizer.">
+  <meta name="keywords" content="AMPS, Adaptive Multi-Primitive Splatting, 3D Gaussian Splatting, 3DGS, Beta Splatting, Triangle Splatting, novel view synthesis, radiance fields, 3DV 2027">
+  <meta name="author" content="Stanley Edward, Alejandro Amat, Albert Mosella-Montoro, Francisco Vicente Carrasco, Fernando De la Torre">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AMPS: Adaptive Multi-Primitive Splatting for 3D Scene Reconstruction">
+  <meta property="og:description" content="Each primitive where it belongs: Gaussians, Betas and Triangles routed per region inside one rasterizer.">
+  <meta property="og:image" content="https://humansensinglab.github.io/amps/static/images/teaser.webp">
+  <meta property="og:url" content="https://humansensinglab.github.io/amps/">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="./static/css/style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="./static/js/main.js"></script>
+</head>
+<body>
+
+<!-- SVG symbols reused across the page -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="gg"><stop offset="0" stop-color="#b07f12"/><stop offset="1" stop-color="#b07f12" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gb"><stop offset="0" stop-color="#0092a6"/><stop offset=".78" stop-color="#0092a6" stop-opacity=".9"/><stop offset="1" stop-color="#0092a6" stop-opacity="0"/></radialGradient>
+  </defs>
+  <symbol id="i-gauss" viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="15" ry="9" transform="rotate(-30 16 16)" fill="url(#gg)"/></symbol>
+  <symbol id="i-beta" viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="13" ry="8" transform="rotate(-30 16 16)" fill="url(#gb)"/></symbol>
+  <symbol id="i-tri" viewBox="0 0 32 32"><path d="M16 3 L29 27 H3 Z" fill="#d9573a"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM7 13v5h1.4v-1.6h.8c1.1 0 1.8-.6 1.8-1.7S10.3 13 9.2 13H7zm1.4 1.1h.7c.4 0 .6.2.6.6s-.2.6-.6.6h-.7v-1.2zM11.6 13v5h1.7c1.5 0 2.4-.9 2.4-2.5S14.8 13 13.3 13h-1.7zm1.4 1.1h.3c.7 0 1 .5 1 1.4s-.3 1.4-1 1.4H13v-2.8zM16.6 13v5H18v-2h1.8v-1.1H18v-.8h2V13h-3.4z"/></symbol>
+  <symbol id="i-arxiv" viewBox="0 0 24 24"><path d="M3.8 3h3.1l5.1 7.2L17.1 3h3.1l-6.6 9.3L20.6 21h-3.1L12 13.6 6.5 21H3.4l7-8.7L3.8 3z"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15V9l5.2 3L10 15z"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4 5h7v7H7.5c0 2 1 3.5 3.5 4v3c-4.5-.5-7-3.5-7-8V5zm9 0h7v7h-3.5c0 2 1 3.5 3.5 4v3c-4.5-.5-7-3.5-7-8V5z"/></symbol>
+  <symbol id="i-lr" viewBox="0 0 24 24"><path d="M9 6 3 12l6 6V6zm6 0v12l6-6-6-6z"/></symbol>
+</svg>
+
+<nav class="topnav" id="topnav" aria-label="Sections">
+  <div class="wrap wide">
+    <a class="brand" href="#top"><svg class="dots" viewBox="0.8 11 30.4 10" aria-hidden="true"><circle cx="5.31" cy="16" r="4.3" fill="#b07f12"/><circle cx="16.01" cy="16" r="4.3" fill="#0092a6"/><path d="M25.89 11.30 L30.99 20.70 H20.79 Z" fill="#d9573a"/></svg>AMPS</a>
+    <a class="nl" href="#overview">Overview</a>
+    <a class="nl" href="#method">Method</a>
+    <a class="nl" href="#routing">Analysis</a>
+    <a class="nl" href="#compare">Comparisons</a>
+    <a class="nl" href="#results">Results</a>
+    <a class="nl" href="#bibtex">BibTeX</a>
+  </div>
+</nav>
+
+<!-- ============================================================ HERO -->
+<header class="hero" id="top">
+  <div class="wrap wide">
+    <div class="venue">3DV 2027</div>
+    <h1>Adaptive Multi-Primitive Splatting<br>for 3D Scene Reconstruction</h1>
+
+    <div class="affil lab">
+      <a href="https://www.cmu.edu/cs/humansensing/">Human Sensing Laboratory</a>, Carnegie Mellon University
+    </div>
+    <div class="authors">
+      <!-- TODO: homepage link for Francisco Vicente Carrasco -->
+      <span><a href="https://www.stanley-edward.com/portfolio/">Stanley Edward</a><sup>*</sup></span>
+      <span><a href="https://alejandroamat.me/">Alejandro Amat</a><sup>*</sup></span>
+      <span><a href="https://www.albertmosellamontoro.com/">Albert Mosella-Montoro</a></span>
+      <span>Francisco Vicente Carrasco</span>
+      <span><a href="https://www.cs.cmu.edu/~ftorre/">Fernando De la Torre</a></span>
+    </div>
+    <div class="affil">
+      <span class="note"><sup>*</sup>Equal contribution</span>
+    </div>
+
+    <div class="links">
+      <!-- TODO: replace each ".soon" span with an <a class="btn" href="..."> once the link exists -->
+      <a class="btn" href="./amps.pdf" target="_blank" rel="noopener"><svg><use href="#i-pdf"/></svg>Paper</a>
+      <span class="btn soon" title="arXiv link coming soon"><svg><use href="#i-arxiv"/></svg>arXiv <small>soon</small></span>
+      <span class="btn soon" title="Code release coming soon"><svg><use href="#i-gh"/></svg>Code <small>soon</small></span>
+      <a class="btn" href="#video"><svg><use href="#i-play"/></svg>Video</a>
+      <a class="btn" href="#bibtex"><svg><use href="#i-quote"/></svg>BibTeX</a>
+    </div>
+
+  </div>
+
+  <!-- Hero split video: one stacked video (render on top, type-colored below) drawn onto a canvas. -->
+  <div class="hero-stage">
+    <div class="cmp split" id="hero-split" aria-label="AMPS render and its primitive types, split by a draggable divider">
+      <canvas width="1280" height="720"></canvas>
+      <div class="bar"></div>
+      <div class="knob" role="slider" tabindex="0" aria-label="Divider between render and primitive types" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <svg viewBox="0 0 24 24"><use href="#i-lr"/></svg>
+      </div>
+      <span class="tag l">AMPS render</span>
+      <span class="tag r">Primitive types</span>
+      <button class="playtoggle" type="button" aria-label="Pause video"><svg viewBox="0 0 24 24"><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="i-play" d="M8 5v14l11-7z"/></svg></button>
+    </div>
+    <div class="stage-bar">
+      <div class="seg" role="group" aria-label="Scene" id="hero-scene">
+        <button aria-pressed="true" data-scene="bicycle">Bicycle</button>
+        <button aria-pressed="false" data-scene="bonsai">Bonsai</button>
+        <button aria-pressed="false" data-scene="counter">Counter</button>
+      </div>
+      <div class="key">
+        <span><svg class="glyph"><use href="#i-gauss"/></svg>Gaussians</span>
+        <span><svg class="glyph"><use href="#i-beta"/></svg>Betas</span>
+        <span><svg class="glyph"><use href="#i-tri"/></svg>Triangles</span>
+      </div>
+    </div>
+    <p class="stage-cap"><b>Each primitive where it belongs.</b> Drag the divider to see which primitive type renders each part of the scene. Betas take specular and close-range surfaces, Triangles the distant background, and Gaussians the diffuse rest.</p>
+  </div>
+</header>
+
+<main>
+
+<!-- ============================================================ ABSTRACT -->
+<section id="overview" class="abstract">
+  <div class="wrap wide">
+    <div class="eyebrow">Abstract</div>
+    <div class="abstract-cols">
+      <p>
+      3D Gaussian Splatting (3DGS) enables real-time novel view synthesis with high fidelity, but existing methods commit
+      to a single primitive type uniformly across the scene, paying its representational cost everywhere regardless of
+      whether local content warrants it. We introduce <b>Adaptive Multi-Primitive Splatting (AMPS)</b>, a framework to
+      adaptively reassign splatting primitives across heterogeneous types during training within a unified system. AMPS
+      assigns primitives based on local geometry and appearance, guided by scene-specific signals including specular,
+      depth, visibility, and edge information. Our unified rasterizer renders all primitive types in a single pass, along
+      with heterogeneous densification and an adaptive budget for capacity allocation. We evaluate AMPS using Gaussian,
+      Beta, and Triangle primitives across diverse indoor and outdoor scenes, matching or exceeding state-of-the-art
+      baselines in reconstruction quality with fewer primitives. These results suggest that adaptive heterogeneous
+      composition is primarily a capacity-efficiency mechanism: routing primitives to where they are cost-effective
+      outperforms committing to any single type globally.
+    </p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ VIDEO -->
+<section id="video" class="band">
+  <div class="wrap wide">
+    <div class="eyebrow">Video</div>
+    <!-- TODO: once the video is on YouTube, replace this <video> with:
+         <div class="frame" style="aspect-ratio:16/9"><iframe src="https://www.youtube.com/embed/VIDEO_ID" style="width:100%;height:100%;border:0" allowfullscreen></iframe></div> -->
+    <div class="frame">
+      <video controls preload="none" playsinline poster="./static/videos/amps_video.jpg" style="width:100%;aspect-ratio:16/9">
+        <source src="./static/videos/amps_video.mp4" type="video/mp4">
+      </video>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ METHOD -->
+<section id="method">
+  <div class="wrap wide">
+    <div class="eyebrow">Method</div>
+    <h2>One rasterizer, three primitive types, routed during training</h2>
+    <figure style="margin:0">
+      <div class="frame light"><img src="./static/images/figures/amps_pipeline.webp" width="2000" height="1164" alt="AMPS pipeline: per-view specular, depth and edge maps are accumulated into per-primitive feature vectors; a fixed matrix W scores each type; top-k candidates are converted with parameter inheritance; the hybrid rasterizer renders all types in one pass under a global adaptive budget."></div>
+      <figcaption><b>Pipeline.</b> Scene signals from the training views are accumulated into a feature vector per primitive. A fixed matrix <i>W</i> turns it into per-type scores, top-k candidates are converted with parameter inheritance, and the unified rasterizer renders every type in one pass under a shared adaptive budget.</figcaption>
+    </figure>
+
+    <div class="play" id="routing-play" style="margin-top:32px">
+      <div class="eyebrow" style="margin-bottom:4px">Try it &middot; routing playground</div>
+      <p class="hint">Each primitive gets type probabilities \(\mathbf p = \operatorname{softmax}(\tau W \mathbf f)\). Set its signals, or edit \(W\), and see where it goes.</p>
+      <div class="presets" id="presets">
+        <button data-p="0,1,1,0.2,1">Glossy surface up close</button>
+        <button data-p="1,0,0,0,0.2">Distant facade</button>
+        <button data-p="0,0,0,1,1">Grass and foliage</button>
+        <button data-p="0,0,0,0,0">Nothing notable</button>
+      </div>
+      <div class="play-grid">
+        <div id="feat-sliders"></div>
+        <div>
+          <div class="probs" id="probs"></div>
+          <div class="verdict" id="verdict"></div>
+          <div class="wbar">
+            <label class="toggle"><input type="checkbox" id="indoor"> Indoor scene</label>
+            <label class="toggle">&tau; <input type="number" id="tau" class="num" step="0.5" value="4"></label>
+            <span class="wstate" id="wstate"></span>
+            <button class="reset" id="w-reset" type="button">Reset to paper</button>
+          </div>
+          <table class="wmat" id="wmat" aria-label="Weight matrix W, editable"></table>
+          <p class="cap" style="margin-top:6px">Rows of <i>W</i> are types; columns are the signals plus a bias. Click a cell to edit it.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ WHERE THEY GO -->
+<section id="routing" class="band">
+  <div class="wrap wide">
+    <div class="eyebrow">Analysis</div>
+    <h2>Where each primitive ends up</h2>
+    <p class="lead" style="max-width:var(--w-text)">
+      Each primitive type's contribution to the final image (alpha &times; transmittance). Betas take close and specular
+      content, Triangles switch on in far regions, and Gaussians cover the diffuse and high-frequency rest. The mix
+      follows the scene: specular indoor scenes lean Beta, outdoor scenes lean Gaussian.
+    </p>
+
+    <div class="tabs" role="tablist" id="types-tabs" aria-label="Scene"></div>
+    <div class="controls">
+      <span class="lab">Compare render with</span>
+      <div class="seg" role="group" aria-label="Primitive layer" id="types-layer">
+        <button aria-pressed="false" data-layer="gaussians"><span class="swatch sw-g"></span>Gaussians</button>
+        <button aria-pressed="true" data-layer="betas"><span class="swatch sw-b"></span>Betas</button>
+        <button aria-pressed="false" data-layer="triangles"><span class="swatch sw-t"></span>Triangles</button>
+      </div>
+    </div>
+    <p class="hint">Drag the divider, or focus it and use the arrow keys.</p>
+    <div class="cmp" id="types-cmp" data-left="Render" data-right="Betas"></div>
+    <div class="comp-bar" id="types-bar" aria-hidden="true"></div>
+    <div class="comp-legend" id="types-legend"></div>
+
+    <h3>In motion</h3>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Scene" id="decomp-scene">
+        <button aria-pressed="true" data-scene="bicycle">Bicycle</button>
+        <button aria-pressed="false" data-scene="bonsai">Bonsai</button>
+        <button aria-pressed="false" data-scene="counter">Counter</button>
+      </div>
+      <span class="lab">Full render vs.</span>
+      <div class="seg" role="group" aria-label="Primitive layer" id="decomp-layer">
+        <button aria-pressed="false" data-layer="gaussians"><span class="swatch sw-g"></span>Gaussians only</button>
+        <button aria-pressed="true" data-layer="betas"><span class="swatch sw-b"></span>Betas only</button>
+        <button aria-pressed="false" data-layer="triangles"><span class="swatch sw-t"></span>Triangles only</button>
+      </div>
+    </div>
+    <!-- One 2x2 grid video per scene ([full | gaussians] / [betas | triangles]) drawn onto a canvas. -->
+    <div class="cmp split" id="decomp-split" aria-label="Full render and a single primitive type, split by a draggable divider">
+      <canvas width="960" height="540"></canvas>
+      <div class="bar"></div>
+      <div class="knob" role="slider" tabindex="0" aria-label="Divider between the full render and one primitive type" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <svg viewBox="0 0 24 24"><use href="#i-lr"/></svg>
+      </div>
+      <span class="tag l">Full render</span>
+      <span class="tag r">Betas only</span>
+      <button class="playtoggle" type="button" aria-label="Pause video"><svg viewBox="0 0 24 24"><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="i-play" d="M8 5v14l11-7z"/></svg></button>
+    </div>
+    <p class="cap" id="decomp-cap">Each layer renders the same camera path with only one primitive type switched on.</p>
+  </div>
+</section>
+
+<!-- ============================================================ COMPARISONS -->
+<section id="compare">
+  <div class="wrap wide">
+    <div class="eyebrow">Qualitative results</div>
+    <h2>Side-by-side with the strongest baselines</h2>
+    <p class="lead" style="max-width:var(--w-text)">
+      Beta-Splatting and 3DGS-MCMC blur structure, and Gaussians miss specular content. AMPS keeps both by giving each
+      region the primitive that represents it best.
+    </p>
+
+    <div class="tabs" role="tablist" id="cmp-tabs" aria-label="Scene"></div>
+    <div class="controls">
+      <span class="lab">Left side</span>
+      <div class="seg" role="group" aria-label="Baseline" id="cmp-method">
+        <button aria-pressed="false" data-m="gt">Ground truth</button>
+        <button aria-pressed="true" data-m="beta">Beta-Splatting</button>
+        <button aria-pressed="false" data-m="mcmc">3DGS-MCMC</button>
+        <button aria-pressed="false" data-m="improved">ImprovedGS</button>
+      </div>
+      <span class="lab">vs. <b style="color:var(--ink)">AMPS (ours)</b> on the right</span>
+    </div>
+    <div class="cmp" id="cmp-main"></div>
+    <p class="cap">PSNR values are per-scene test-set averages.</p>
+
+    <h3>Video comparisons</h3>
+    <div class="gallery">
+      <figure><div class="frame"><video class="clip lazy" muted loop playsinline preload="none" poster="./static/videos/cmp_bonsai.jpg" data-src="./static/videos/cmp_bonsai.mp4"></video></div><figcaption>Bonsai: 3DGS-MCMC against AMPS, with zoomed insets.</figcaption></figure>
+      <figure><div class="frame"><video class="clip lazy" muted loop playsinline preload="none" poster="./static/videos/cmp_garden_split.jpg" data-src="./static/videos/cmp_garden_split.mp4"></video></div><figcaption>Garden: four-way split of Beta-Splatting, 3DGS-MCMC, Triangle-Splatting and AMPS.</figcaption></figure>
+      <figure><div class="frame"><video class="clip lazy" muted loop playsinline preload="none" poster="./static/videos/cmp_garden_grid.jpg" data-src="./static/videos/cmp_garden_grid.mp4"></video></div><figcaption>Garden: PSNR, primitive count and training time per method.</figcaption></figure>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================ RESULTS -->
+<section id="results" class="band">
+  <div class="wrap wide">
+    <div class="eyebrow">Quantitative results</div>
+    <h2>Quality and efficiency</h2>
+    <p class="lead" style="max-width:var(--w-text)">AMPS matches or exceeds the baselines with fewer primitives, with the largest gains under a tight primitive budget.</p>
+
+    <h3>Quality vs. storage</h3>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Dataset" id="chart-ds">
+        <button aria-pressed="true" data-ds="mip">Mip-NeRF 360</button>
+        <button aria-pressed="false" data-ds="tt">Tanks &amp; Temples</button>
+      </div>
+      <span class="lab">Up and to the left is better. Hover a point for details.</span>
+    </div>
+    <div class="chart" id="chart"></div>
+
+    <h3>Reconstruction quality</h3>
+    <div class="tbl-wrap">
+      <table class="data rank" id="t-quality" data-dirs="-,up,up,down,up,up,down,up,up,down">
+        <thead>
+          <tr class="grp"><th></th><th colspan="3" class="sep">Mip-NeRF 360</th><th colspan="3" class="sep">Deep Blending</th><th colspan="3" class="sep">Tanks &amp; Temples</th></tr>
+          <tr><th>Method</th><th class="sep">PSNR&uarr;</th><th>SSIM&uarr;</th><th>LPIPS&darr;</th><th class="sep">PSNR&uarr;</th><th>SSIM&uarr;</th><th>LPIPS&darr;</th><th class="sep">PSNR&uarr;</th><th>SSIM&uarr;</th><th>LPIPS&darr;</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>3DGS</td><td class="sep">27.845</td><td>0.827</td><td>0.203</td><td class="sep">29.945</td><td>0.908</td><td>0.242</td><td class="sep">23.806</td><td>0.854</td><td>0.169</td></tr>
+          <tr><td>Triangle-Splatting</td><td class="sep">27.410</td><td>0.822</td><td>0.180</td><td class="sep">29.020</td><td>0.893</td><td>0.249</td><td class="sep">23.101</td><td>0.857</td><td>0.144</td></tr>
+          <tr><td>3DGS-MCMC</td><td class="sep">28.332</td><td>0.847</td><td>0.171</td><td class="sep">29.910</td><td>0.906</td><td>0.237</td><td class="sep">24.665</td><td>0.872</td><td>0.147</td></tr>
+          <tr><td>Beta-Splatting</td><td class="sep">28.443</td><td>0.841</td><td>0.177</td><td class="sep">29.183</td><td>0.906</td><td>0.246</td><td class="sep">24.557</td><td>0.869</td><td>0.144</td></tr>
+          <tr><td>ImprovedGS</td><td class="sep">28.513</td><td>0.847</td><td>0.174</td><td class="sep">30.199</td><td>0.912</td><td>0.230</td><td class="sep">24.540</td><td>0.874</td><td>0.146</td></tr>
+          <tr class="ours"><td>AMPS (1M)</td><td class="sep">28.770</td><td>0.842</td><td>0.185</td><td class="sep">30.310</td><td>0.913</td><td>0.236</td><td class="sep">24.583</td><td>0.875</td><td>0.143</td></tr>
+          <tr class="ours"><td>AMPS</td><td class="sep">28.913</td><td>0.850</td><td>0.167</td><td class="sep">30.338</td><td>0.913</td><td>0.229</td><td class="sep">24.595</td><td>0.877</td><td>0.136</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="legend-rank"><span><i style="background:var(--rank-1)"></i>best</span><span><i style="background:var(--rank-2)"></i>second</span><span><i style="background:var(--rank-3)"></i>third</span><span>ranked among the methods shown; the paper compares against 12 baselines</span></div>
+
+    <h3>Efficiency</h3>
+    <div class="tbl-wrap">
+      <table class="data rank" id="t-eff" data-dirs="-,down,down,down,down,down,down,down,down">
+        <thead>
+          <tr class="grp"><th></th><th colspan="4" class="sep">Mip-NeRF 360</th><th colspan="4" class="sep">Tanks &amp; Temples</th></tr>
+          <tr><th>Method</th><th class="sep">Storage (MB)&darr;</th><th>Train (s)&darr;</th><th>Render (ms)&darr;</th><th>#Prim&darr;</th><th class="sep">Storage (MB)&darr;</th><th>Train (s)&darr;</th><th>Render (ms)&darr;</th><th>#Prim&darr;</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Beta-Splatting</td><td class="sep">356</td><td>2732</td><td>23.9</td><td>3.1M</td><td class="sep">200</td><td>1505</td><td>12.1</td><td>1.8M</td></tr>
+          <tr><td>3DGS-MCMC</td><td class="sep">845</td><td>3850</td><td>19.0</td><td>3.6M</td><td class="sep">438</td><td>2035</td><td>10.3</td><td>1.9M</td></tr>
+          <tr><td>Triangle-Splatting</td><td class="sep">998</td><td>4558</td><td>22.4</td><td>3.4M</td><td class="sep">601</td><td>2569</td><td>15.8</td><td>2.1M</td></tr>
+          <tr><td>ImprovedGS</td><td class="sep">420</td><td>998</td><td>7.8</td><td>1.8M</td><td class="sep">296</td><td>658</td><td>5.5</td><td>1.3M</td></tr>
+          <tr class="ours"><td>AMPS (1M)</td><td class="sep">185</td><td>1379</td><td>12.7</td><td>0.98M</td><td class="sep">190</td><td>1026</td><td>9.2</td><td>0.98M</td></tr>
+          <tr class="ours"><td>AMPS</td><td class="sep">400</td><td>1798</td><td>15.4</td><td>2.1M</td><td class="sep">254</td><td>1153</td><td>10.1</td><td>1.4M</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">Measured on one NVIDIA RTX A4500. Training times exclude the one-time precomputation of specular and edge maps (about 1 s and 24 ms per view).</p>
+  </div>
+</section>
+
+<!-- ============================================================ BIBTEX -->
+<section id="bibtex">
+  <div class="wrap">
+    <div class="eyebrow">Citation</div>
+    <h2>BibTeX</h2>
+    <!-- TODO: replace with the final entry from the proceedings / arXiv -->
+    <div class="bib">
+      <button class="copy" id="copy-bib">Copy</button>
+<pre id="bib-text">@inproceedings{edward2027amps,
+  title     = {Adaptive Multi-Primitive Splatting for {3D} Scene Reconstruction},
+  author    = {Edward, Stanley and Amat, Alejandro and Mosella-Montoro, Albert and
+               Vicente Carrasco, Francisco and {De la Torre}, Fernando},
+  booktitle = {International Conference on 3D Vision (3DV)},
+  year      = {2027}
+}</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b style="color:var(--ink-2)">Acknowledgments.</b> <!-- TODO: funding / acknowledgments text --> Placeholder: funding and acknowledgments go here.</p>
+    <p>AMPS builds on <a href="https://github.com/nerfstudio-project/gsplat">gsplat</a>, <a href="https://rongliu-leo.github.io/beta-splatting/">Deformable Beta Splatting</a>, <a href="https://trianglesplatting.github.io/">Triangle Splatting</a> and ImprovedGS. Page layout adapted from the <a href="https://rongliu-leo.github.io/beta-splatting/">Deformable Beta Splatting</a> website (<a href="https://github.com/RongLiu-Leo/arxsite">ArxSite</a>).</p>
+  </div>
+</footer>
+
+</body>
+</html>
